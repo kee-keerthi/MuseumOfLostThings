@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>The Museum of Lost Things</title>
+  <script src="https://unpkg.com/vis-network/standalone/umd/vis-network.min.js"></script>
+  <style>
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: #111318; color: #f3f4f6; }
+    header { background: #1b1f2a; padding: 16px 24px; border-bottom: 1px solid #2d3343; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; }
+    header h1 { margin: 0; font-size: 1.35rem; }
+    .container { max-width: 1250px; margin: 20px auto; padding: 0 20px; display: grid; grid-template-columns: 1.3fr 1fr; gap: 20px; }
+    @media (max-width: 900px) { .container { grid-template-columns: 1fr; } }
+    .card { background: #1a1e29; border: 1px solid #2b3140; border-radius: 10px; padding: 16px; margin-bottom: 16px; }
+    h2 { margin: 0 0 12px 0; font-size: 1.05rem; color: #93c5fd; }
+    .filters { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+    input, select, textarea, button { padding: 8px 10px; border-radius: 6px; border: 1px solid #374151; background: #111318; color: #f3f4f6; font-size: 0.9rem; }
+    button { background: #2563eb; border: none; cursor: pointer; font-weight: 600; }
+    button:hover { background: #1d4ed8; }
+    .exhibit-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px; }
+    .exhibit-item { background: #12151d; border: 1px solid #2a303e; border-radius: 8px; padding: 12px; cursor: pointer; transition: border-color 0.15s; }
+    .exhibit-item:hover, .exhibit-item.active { border-color: #60a5fa; }
+    .meta { font-size: 0.78rem; color: #9ca3af; margin-top: 4px; }
+    #graph-box { height: 340px; width: 100%; background: #10131a; border: 1px solid #2a303e; border-radius: 8px; }
+    .spec-list, .memory-list { list-style: none; padding: 0; margin: 8px 0 0 0; }
+    .spec-list li, .memory-list li { background: #12151d; padding: 8px 10px; border-radius: 6px; margin-bottom: 6px; font-size: 0.88rem; border: 1px solid #262c3a; }
+    .form-grid { display: grid; gap: 8px; }
+    .badge { display: inline-block; padding: 2px 7px; border-radius: 999px; font-size: 0.75rem; background: #1e3a8a; color: #bfdbfe; margin-right: 6px; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>🏛️ The Museum of Lost Things</h1>
+    <div>
+      <label style="font-size: 0.85rem; color: #9ca3af;">API URL:</label>
+      <input id="api-url" type="text" style="width: 220px;" />
+      <button onclick="saveApiUrl()">Connect</button>
+    </div>
+  </header>
+
+  <div class="container">
+    <div>
+      <div class="card">
+        <h2>Browse Exhibits</h2>
+        <div class="filters">
+          <input id="search-q" type="text" placeholder="Search title or description..." oninput="loadExhibits()" />
+          <select id="filter-category" onchange="loadExhibits()">
+            <option value="All">All Categories</option>
+            <option value="Phones">Phones</option>
+            <option value="Audio">Audio</option>
+            <option value="Storage">Storage</option>
+            <option value="Internet">Internet</option>
+            <option value="Gaming">Gaming</option>
+          </select>
+          <select id="filter-era" onchange="loadExhibits()">
+            <option value="All">All Eras</option>
+            <option value="1980s">1980s</option>
+            <option value="1990s">1990s</option>
+            <option value="2000s">2000s</option>
+          </select>
+        </div>
+        <div id="exhibits-list" class="exhibit-grid"></div>
+      </div>
+
+      <div class="card">
+        <h2>Exhibit Details & Visitor Memories</h2>
+        <div id="detail-panel"><p style="color:#9ca3af;">Select an exhibit above to inspect specs, graph connections, and memories.</p></div>
+      </div>
+    </div>
+
+    <div>
+      <div class="card">
+        <h2>Relationship Graph (Neo4j)</h2>
+        <div id="graph-box"></div>
+      </div>
+
+      <div class="card">
+        <h2>Add New Exhibit (MongoDB + Neo4j)</h2>
+        <form class="form-grid" onsubmit="createExhibit(event)">
+          <input id="new-id" placeholder="ID (e.g., ex107)" required />
+          <input id="new-title" placeholder="Title (e.g., Polaroid OneStep)" required />
+          <input id="new-category" placeholder="Category (e.g., Cameras)" required />
+          <input id="new-era" placeholder="Era (e.g., 1970s)" required />
+          <input id="new-year" type="number" placeholder="Year (e.g., 1977)" required />
+          <input id="new-desc" placeholder="Short description" required />
+          <input id="new-specs" placeholder='Specs JSON (e.g., {"film":"SX-70","flash":"Built-in"})' />
+          <select id="new-rel-type">
+            <option value="">No graph link</option>
+            <option value="INSPIRED_BY">INSPIRED_BY</option>
+            <option value="SAME_ERA">SAME_ERA</option>
+            <option value="REPLACED_BY">REPLACED_BY</option>
+          </select>
+          <input id="new-related-to" placeholder="Related Exhibit ID (e.g., ex102)" />
+          <button type="submit">Save Exhibit</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const defaultApi = `${window.location.protocol}//${window.location.hostname || "localhost"}:8000`;
+    const apiInput = document.getElementById("api-url");
+    apiInput.value = localStorage.getItem("museum_api_url") || (window.location.port === "8000" ? window.location.origin : "http://127.0.0.1:8000");
+
+    function apiBase() {
+      return apiInput.value.replace(/\/+$/, "");
+    }
+
+    function saveApiUrl() {
+      localStorage.setItem("museum_api_url", apiBase());
+      refreshAll();
+    }
+
+    let selectedId = null;
+
+    async function loadExhibits() {
+      const q = document.getElementById("search-q").value;
+      const category = document.getElementById("filter-category").value;
+      const era = document.getElementById("filter-era").value;
+      const params = new URLSearchParams();
+      if (q) params.append("q", q);
+      if (category) params.append("category", category);
+      if (era) params.append("era", era);
+
+      const res = await fetch(`${apiBase()}/exhibits?${params.toString()}`);
+      const items = await res.json();
+      const box = document.getElementById("exhibits-list");
+      box.innerHTML = items.map(ex => `
+        <div class="exhibit-item ${ex.id === selectedId ? "active" : ""}" onclick="selectExhibit('${ex.id}')">
+          <strong>${ex.title}</strong>
+          <div class="meta">${ex.category} • ${ex.era} (${ex.year})</div>
+        </div>
+      `).join("") || "<p style='color:#9ca3af;'>No matching exhibits.</p>";
+    }
+
+    async function selectExhibit(id) {
+      selectedId = id;
+      loadExhibits();
+      const res = await fetch(`${apiBase()}/exhibits/${id}`);
+      const ex = await res.json();
+
+      const specsHtml = Object.entries(ex.specs || {}).map(([k, v]) => `<li><strong>${k}:</strong> ${v}</li>`).join("");
+      const connHtml = (ex.connections || []).map(c =>
+        `<li><span class="badge">${c.rel}</span> ${c.target_title} (${c.direction})</li>`
+      ).join("") || "<li>No connections yet</li>";
+      const memHtml = (ex.memories || []).map(m =>
+        `<li><strong>${m.user}</strong> (${m.date}): ${m.text}</li>`
+      ).join("") || "<li>No memories yet</li>";
+
+      document.getElementById("detail-panel").innerHTML = `
+        <h3 style="margin:0 0 6px 0;">${ex.title} <span class="meta">(${ex.year})</span></h3>
+        <p style="margin:0 0 12px 0; color:#d1d5db;">${ex.description}</p>
+        <strong>Specs</strong>
+        <ul class="spec-list">${specsHtml || "<li>None</li>"}</ul>
+        <strong>Graph Connections</strong>
+        <ul class="spec-list">${connHtml}</ul>
+        <strong>Visitor Memories</strong>
+        <ul class="memory-list">${memHtml}</ul>
+        <form class="form-grid" style="margin-top:10px;" onsubmit="addMemory(event, '${ex.id}')">
+          <input id="mem-user" placeholder="Your name" required />
+          <input id="mem-text" placeholder="Share a memory about this item..." required />
+          <button type="submit">Post Memory</button>
+        </form>
+      `;
+    }
+
+    async function addMemory(e, id) {
+      e.preventDefault();
+      const user = document.getElementById("mem-user").value;
+      const text = document.getElementById("mem-text").value;
+      await fetch(`${apiBase()}/exhibits/${id}/memories`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ user, text })
+      });
+      selectExhibit(id);
+    }
+
+    async function createExhibit(e) {
+      e.preventDefault();
+      let specs = {};
+      const rawSpecs = document.getElementById("new-specs").value.trim();
+      if (rawSpecs) {
+        try { specs = JSON.parse(rawSpecs); } catch { alert("Specs must be valid JSON, e.g. {\"key\":\"value\"}"); return; }
+      }
+
+      const payload = {
+        id: document.getElementById("new-id").value.trim(),
+        title: document.getElementById("new-title").value.trim(),
+        category: document.getElementById("new-category").value.trim(),
+        era: document.getElementById("new-era").value.trim(),
+        year: Number(document.getElementById("new-year").value),
+        description: document.getElementById("new-desc").value.trim(),
+        specs,
+        relationship_type: document.getElementById("new-rel-type").value || null,
+        related_to: document.getElementById("new-related-to").value.trim() || null
+      };
+
+      const res = await fetch(`${apiBase()}/exhibits`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      if (!res.ok) {
+        const err = await res.json();
+        alert(err.detail || "Could not create exhibit");
+        return;
+      }
+      e.target.reset();
+      refreshAll();
+    }
+
+    async function loadGraph() {
+      const res = await fetch(`${apiBase()}/graph`);
+      const data = await res.json();
+      const container = document.getElementById("graph-box");
+      const nodes = new vis.DataSet(data.nodes.map(n => ({
+        id: n.id,
+        label: n.label,
+        color: { background: "#2563eb", border: "#93c5fd", highlight: { background: "#1d4ed8", border: "#ffffff" } },
+        font: { color: "#f9fafb" }
+      })));
+      const edges = new vis.DataSet(data.edges.map(ed => ({
+        from: ed.from,
+        to: ed.to,
+        label: ed.label,
+        arrows: "to",
+        color: { color: "#6b7280" },
+        font: { color: "#d1d5db", size: 11, strokeWidth: 0 }
+      })));
+      const network = new vis.Network(container, { nodes, edges }, {
+        physics: { stabilization: true },
+        interaction: { hover: true }
+      });
+      network.on("click", params => {
+        if (params.nodes.length > 0) {
+          selectExhibit(params.nodes[0]);
+        }
+      });
+    }
+
+    function refreshAll() {
+      loadExhibits();
+      loadGraph();
+      if (selectedId) selectExhibit(selectedId);
+    }
+
+    refreshAll();
+  </script>
+</body>
+</html>
