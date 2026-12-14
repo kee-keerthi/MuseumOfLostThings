@@ -631,37 +631,92 @@
   </main>
 
   <script>
+ <script>
     let allExhibits = [];
     let selectedExhibitId = null;
     let network = null;
 
-    const CURATED_PHOTOS = {
-      "nokia 3310": "https://upload.wikimedia.org/wikipedia/commons/thumb/5/51/Nokia_3310_blue_R73.png/440px-Nokia_3310_blue_R73.png",
-      "sony walkman wm-2": "https://upload.wikimedia.org/wikipedia/commons/thumb/3/34/Sony_Walkman_WM-2.jpg/640px-Sony_Walkman_WM-2.jpg",
-      "apple ipod classic": "https://upload.wikimedia.org/wikipedia/commons/thumb/9/96/IPod_classic_6th_Generation.jpg/640px-IPod_classic_6th_Generation.jpg",
-      "floppy disk (3.5-inch)": "https://upload.wikimedia.org/wikipedia/commons/thumb/0/02/3.5_inch_floppy_disk.jpg/640px-3.5_inch_floppy_disk.jpg",
-      "game boy color": "https://upload.wikimedia.org/wikipedia/commons/thumb/3/38/Game-Boy-Color-Purple.jpg/640px-Game-Boy-Color-Purple.jpg"
-    };
-
-    function fallbackArtwork(ex) {
+    function objectArtSvg(ex) {
       const title = (ex.title || "Lost Artifact").replace(/[<>&"]/g, "");
+      const lower = title.toLowerCase();
       const era = (ex.era || "").replace(/[<>&"]/g, "");
+
+      let propDrawing = `
+        <rect x="195" y="42" width="90" height="106" rx="14" fill="#fffdf9" stroke="#c88428" stroke-width="3"/>
+        <circle cx="240" cy="95" r="22" fill="#fde4c8" stroke="#c88428" stroke-width="2.5"/>
+      `;
+
+      if (lower.includes("nokia") || lower.includes("3310") || lower.includes("phone")) {
+        propDrawing = `
+          <rect x="206" y="34" width="68" height="122" rx="18" fill="#5b7fa6" stroke="#2c435c" stroke-width="3"/>
+          <rect x="216" y="46" width="48" height="36" rx="4" fill="#c8dfb0" stroke="#2c435c" stroke-width="2"/>
+          <circle cx="240" cy="94" r="6" fill="#e6ecf2"/>
+          <circle cx="222" cy="112" r="4.5" fill="#e6ecf2"/>
+          <circle cx="240" cy="112" r="4.5" fill="#e6ecf2"/>
+          <circle cx="258" cy="112" r="4.5" fill="#e6ecf2"/>
+          <circle cx="222" cy="128" r="4.5" fill="#e6ecf2"/>
+          <circle cx="240" cy="128" r="4.5" fill="#e6ecf2"/>
+          <circle cx="258" cy="128" r="4.5" fill="#e6ecf2"/>
+        `;
+      } else if (lower.includes("walkman") || lower.includes("ipod") || lower.includes("audio")) {
+        propDrawing = `
+          <rect x="198" y="36" width="84" height="118" rx="12" fill="#f7efe2" stroke="#c88428" stroke-width="3"/>
+          <rect x="210" y="48" width="60" height="40" rx="5" fill="#d9eef3" stroke="#7b9ea8" stroke-width="2"/>
+          <circle cx="240" cy="118" r="22" fill="#ffffff" stroke="#c88428" stroke-width="2.5"/>
+          <circle cx="240" cy="118" r="8" fill="#fff0d4" stroke="#c88428" stroke-width="2"/>
+        `;
+      } else if (lower.includes("floppy") || lower.includes("disk") || lower.includes("storage")) {
+        propDrawing = `
+          <polygon points="196,38 268,38 284,54 284,154 196,154" fill="#4f6d8a" stroke="#2b3f52" stroke-width="3"/>
+          <rect x="212" y="38" width="44" height="32" fill="#dce4ec" stroke="#2b3f52" stroke-width="2"/>
+          <rect x="208" y="92" width="64" height="50" rx="4" fill="#fffdf9" stroke="#2b3f52" stroke-width="2"/>
+          <line x1="216" y1="106" x2="264" y2="106" stroke="#c88428" stroke-width="2"/>
+          <line x1="216" y1="120" x2="256" y2="120" stroke="#c88428" stroke-width="2"/>
+        `;
+      } else if (lower.includes("game boy") || lower.includes("gaming")) {
+        propDrawing = `
+          <rect x="196" y="34" width="88" height="122" rx="12" fill="#9c78c9" stroke="#573d7a" stroke-width="3"/>
+          <rect x="208" y="46" width="64" height="48" rx="4" fill="#c7d89e" stroke="#573d7a" stroke-width="2"/>
+          <rect x="212" y="112" width="22" height="8" rx="2" fill="#3a2d4d"/>
+          <rect x="219" y="105" width="8" height="22" rx="2" fill="#3a2d4d"/>
+          <circle cx="256" cy="112" r="6" fill="#d95b66"/>
+          <circle cx="270" cy="122" r="6" fill="#d95b66"/>
+        `;
+      } else if (lower.includes("tamagotchi") || lower.includes("pet")) {
+        propDrawing = `
+          <ellipse cx="240" cy="96" rx="42" ry="54" fill="#f7b267" stroke="#b86b1b" stroke-width="3"/>
+          <rect x="214" y="64" width="52" height="40" rx="8" fill="#e8f5e9" stroke="#b86b1b" stroke-width="2"/>
+          <circle cx="231" cy="84" r="3" fill="#241d16"/>
+          <circle cx="249" cy="84" r="3" fill="#241d16"/>
+          <path d="M234 92 Q240 97 246 92" stroke="#241d16" stroke-width="2" fill="none"/>
+          <circle cx="218" cy="134" r="5" fill="#fff4dc" stroke="#b86b1b" stroke-width="2"/>
+          <circle cx="240" cy="138" r="5" fill="#fff4dc" stroke="#b86b1b" stroke-width="2"/>
+          <circle cx="262" cy="134" r="5" fill="#fff4dc" stroke="#b86b1b" stroke-width="2"/>
+        `;
+      } else if (lower.includes("orkut") || lower.includes("internet")) {
+        propDrawing = `
+          <circle cx="240" cy="94" r="46" fill="#f472b6" stroke="#9d174d" stroke-width="3"/>
+          <circle cx="240" cy="94" r="24" fill="#fffdf9" stroke="#9d174d" stroke-width="2.5"/>
+          <text x="240" y="102" text-anchor="middle" font-family="Georgia, serif" font-size="22" font-weight="bold" fill="#db2777">o</text>
+        `;
+      }
+
       const svg = `
         <svg xmlns="http://www.w3.org/2000/svg" width="480" height="240" viewBox="0 0 480 240">
           <defs>
-            <linearGradient id="g" x1="0%" y1="0%" x2="100%" y2="100%">
-              <stop offset="0%" stop-color="#fff2d6"/>
-              <stop offset="55%" stop-color="#fde4c8"/>
-              <stop offset="100%" stop-color="#e3f3ec"/>
+            <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="#fff8e8"/>
+              <stop offset="60%" stop-color="#fde8cf"/>
+              <stop offset="100%" stop-color="#e5f4ed"/>
             </linearGradient>
           </defs>
-          <rect width="480" height="240" fill="url(#g)"/>
-          <circle cx="240" cy="96" r="44" fill="#ffffff" stroke="#c88428" stroke-width="3"/>
-          <text x="240" y="106" text-anchor="middle" font-family="Georgia, serif" font-size="28" fill="#9e6112">✦</text>
-          <text x="240" y="172" text-anchor="middle" font-family="Georgia, serif" font-size="20" font-weight="bold" fill="#241d16">${title}</text>
-          <text x="240" y="198" text-anchor="middle" font-family="Arial, sans-serif" font-size="13" fill="#685d50">${era}</text>
+          <rect width="480" height="240" fill="url(#bg)"/>
+          ${propDrawing}
+          <text x="240" y="186" text-anchor="middle" font-family="Georgia, serif" font-size="19" font-weight="bold" fill="#241d16">${title}</text>
+          <text x="240" y="210" text-anchor="middle" font-family="Arial, sans-serif" font-size="12" fill="#685d50">${era}</text>
         </svg>
       `.trim();
+
       return "data:image/svg+xml;charset=UTF-8," + encodeURIComponent(svg);
     }
 
@@ -669,11 +724,7 @@
       if (ex.image_url && ex.image_url.trim()) {
         return ex.image_url.trim();
       }
-      const key = (ex.title || "").toLowerCase().trim();
-      if (CURATED_PHOTOS[key]) {
-        return CURATED_PHOTOS[key];
-      }
-      return fallbackArtwork(ex);
+      return objectArtSvg(ex);
     }
 
     function getApiBase() {
@@ -742,7 +793,7 @@
         const id = ex.id || ex.exhibit_id;
         const isActive = id === selectedExhibitId ? "active" : "";
         const imgSrc = getExhibitImage(ex);
-        const artSrc = fallbackArtwork(ex);
+        const artSrc = objectArtSvg(ex);
 
         return `
           <div class="exhibit-card ${isActive}" onclick="selectExhibit('${id}')">
@@ -776,7 +827,7 @@
         const memories = ex.memories || [];
 
         const imgSrc = getExhibitImage(ex);
-        const artSrc = fallbackArtwork(ex);
+        const artSrc = objectArtSvg(ex);
 
         const connHtml = connections.length
           ? connections.map(c => {
@@ -918,6 +969,7 @@
     }
 
     window.addEventListener("DOMContentLoaded", connectAndLoad);
+  </script>
   </script>
 </body>
 </html>
