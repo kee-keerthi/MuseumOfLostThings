@@ -155,6 +155,25 @@
       box-shadow: 0 6px 18px rgba(200, 132, 40, 0.35);
     }
 
+    .btn-pill-soft {
+      background: #fff4dc;
+      color: var(--amber-deep);
+      border: 1px solid rgba(200, 132, 40, 0.38);
+      padding: 0.3rem 0.75rem;
+      border-radius: 999px;
+      font-size: 0.72rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .btn-pill-soft:hover,
+    .btn-pill-soft.active {
+      background: #e39b34;
+      color: #ffffff;
+      border-color: #c97d1c;
+    }
+
     .hero-banner {
       max-width: 1380px;
       margin: 1.6rem auto 0;
@@ -242,8 +261,10 @@
 
     .panel-header {
       display: flex;
-      align-items: baseline;
+      align-items: center;
       justify-content: space-between;
+      gap: 0.75rem;
+      flex-wrap: wrap;
       margin-bottom: 1.1rem;
       padding-bottom: 0.75rem;
       border-bottom: 1px solid var(--bg-warm);
@@ -262,6 +283,13 @@
       letter-spacing: 0.09em;
       color: var(--amber-deep);
       font-weight: 600;
+    }
+
+    .graph-controls {
+      display: flex;
+      align-items: center;
+      gap: 0.45rem;
+      flex-wrap: wrap;
     }
 
     .filters {
@@ -493,6 +521,12 @@
       border: 1px solid var(--border-soft);
     }
 
+    .graph-caption {
+      margin-top: 0.65rem;
+      font-size: 0.78rem;
+      color: var(--text-muted);
+    }
+
     .form-grid {
       display: grid;
       gap: 0.75rem;
@@ -594,9 +628,15 @@
       <section class="panel">
         <div class="panel-header">
           <h2 class="panel-title">Constellation of Connections</h2>
-          <span class="panel-tag">Neo4j Graph</span>
+          <div class="graph-controls">
+            <button type="button" id="btn-mode-focused" class="btn-pill-soft active" onclick="setGraphMode('focused')">Focused View</button>
+            <button type="button" id="btn-mode-all" class="btn-pill-soft" onclick="setGraphMode('all')">Full Graph</button>
+          </div>
         </div>
         <div id="graph-container"></div>
+        <div class="graph-caption" id="graph-caption">
+          Select an exhibit to spotlight its direct Neo4j links, or switch to Full Graph to view every node.
+        </div>
       </section>
 
       <section class="panel">
@@ -635,6 +675,8 @@
   <script>
     let allExhibits = [];
     let selectedExhibitId = null;
+    let rawGraphData = { nodes: [], edges: [] };
+    let graphMode = "focused";
     let network = null;
 
     function escapeXml(str) {
@@ -754,7 +796,7 @@
       dot.style.background = "#f59e0b";
       dot.style.boxShadow = "0 0 8px rgba(245, 158, 11, 0.7)";
       try {
-        await Promise.all([loadExhibits(), loadGraph()]);
+        await Promise.all([loadExhibits(), fetchAndRenderGraph()]);
         dot.style.background = "#22c55e";
         dot.style.boxShadow = "0 0 8px rgba(34, 197, 94, 0.7)";
       } catch (err) {
@@ -839,9 +881,18 @@
       }).join("");
     }
 
+    function setGraphMode(mode) {
+      graphMode = mode;
+      document.getElementById("btn-mode-focused").classList.toggle("active", mode === "focused");
+      document.getElementById("btn-mode-all").classList.toggle("active", mode === "all");
+      renderGraph();
+    }
+
     async function selectExhibit(id) {
       selectedExhibitId = id;
       renderExhibits();
+      renderGraph();
+
       const box = document.getElementById("detail-box");
       box.innerHTML = `<div class="detail-placeholder">Retrieving archival plaque...</div>`;
 
@@ -923,33 +974,79 @@
       }
     }
 
-    async function loadGraph() {
+    async function fetchAndRenderGraph() {
       const res = await fetch(`${getApiBase()}/graph`);
       if (!res.ok) throw new Error("Failed to fetch graph");
-      const data = await res.json();
+      rawGraphData = await res.json();
+      renderGraph();
+    }
 
-      const nodes = new vis.DataSet((data.nodes || []).map(n => ({
-        id: n.id,
-        label: n.label || n.title || n.id,
-        color: {
-          background: "#fff4dc",
-          border: "#c88428",
-          highlight: { background: "#e39b34", border: "#7c4908" }
-        },
-        font: { color: "#241d16", face: "Inter", size: 13, bold: true },
-        shape: "box",
-        margin: 10,
-        borderWidth: 1.5
-      })));
+    function renderGraph() {
+      const allNodes = rawGraphData.nodes || [];
+      const allEdges = rawGraphData.edges || [];
+      const caption = document.getElementById("graph-caption");
 
-      const edges = new vis.DataSet((data.edges || []).map(e => ({
-        from: e.from,
-        to: e.to,
-        label: e.label || e.type || "",
-        arrows: "to",
-        color: { color: "#c88428", highlight: "#9e6112" },
-        font: { color: "#685d50", size: 10, strokeWidth: 0, align: "middle" }
-      })));
+      let visibleNodes = allNodes;
+      let visibleEdges = allEdges;
+      const neighborIds = new Set();
+
+      if (selectedExhibitId) {
+        neighborIds.add(selectedExhibitId);
+        allEdges.forEach(e => {
+          if (e.from === selectedExhibitId) neighborIds.add(e.to);
+          if (e.to === selectedExhibitId) neighborIds.add(e.from);
+        });
+      }
+
+      if (graphMode === "focused" && selectedExhibitId) {
+        visibleNodes = allNodes.filter(n => neighborIds.has(n.id));
+        visibleEdges = allEdges.filter(e => e.from === selectedExhibitId || e.to === selectedExhibitId);
+        const selectedLabel = (allNodes.find(n => n.id === selectedExhibitId) || {}).label || selectedExhibitId;
+        caption.textContent = `Showing ${visibleNodes.length} node(s) connected to "${selectedLabel}". Click "Full Graph" to see all exhibits.`;
+      } else if (selectedExhibitId) {
+        const selectedLabel = (allNodes.find(n => n.id === selectedExhibitId) || {}).label || selectedExhibitId;
+        caption.textContent = `Spotlighted "${selectedLabel}" and its direct connections across the full museum graph.`;
+      } else {
+        caption.textContent = `Showing all ${allNodes.length} museum nodes. Click any card or node to focus its connections.`;
+      }
+
+      const nodes = new vis.DataSet(visibleNodes.map(n => {
+        const isSelected = n.id === selectedExhibitId;
+        const isNeighbor = neighborIds.has(n.id);
+        const dimmed = selectedExhibitId && !isSelected && !isNeighbor;
+
+        return {
+          id: n.id,
+          label: n.label || n.title || n.id,
+          color: isSelected
+            ? { background: "#e39b34", border: "#7c4908", highlight: { background: "#e39b34", border: "#7c4908" } }
+            : isNeighbor && selectedExhibitId
+              ? { background: "#e7f5ef", border: "#4f8f7b", highlight: { background: "#cdebe0", border: "#2f6b58" } }
+              : { background: dimmed ? "#f8f4ed" : "#fff4dc", border: dimmed ? "#dfd4c3" : "#c88428", highlight: { background: "#e39b34", border: "#7c4908" } },
+          font: {
+            color: dimmed ? "#9e9284" : "#241d16",
+            face: "Inter",
+            size: isSelected ? 14 : 13,
+            bold: true
+          },
+          shape: "box",
+          margin: 10,
+          borderWidth: isSelected ? 2.5 : 1.5
+        };
+      }));
+
+      const edges = new vis.DataSet(visibleEdges.map(e => {
+        const touchesSelected = selectedExhibitId && (e.from === selectedExhibitId || e.to === selectedExhibitId);
+        return {
+          from: e.from,
+          to: e.to,
+          label: e.label || e.type || "",
+          arrows: "to",
+          width: touchesSelected ? 2.4 : 1.4,
+          color: touchesSelected ? { color: "#9e6112", highlight: "#7c4908" } : { color: "#d4a668", highlight: "#9e6112" },
+          font: { color: touchesSelected ? "#241d16" : "#685d50", size: 10, strokeWidth: 0, align: "middle" }
+        };
+      }));
 
       const container = document.getElementById("graph-container");
       network = new vis.Network(container, { nodes, edges }, {
