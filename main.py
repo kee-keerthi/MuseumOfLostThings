@@ -139,7 +139,7 @@ def create_exhibit(item: ExhibitCreate):
 
     def create_node_and_rel(tx):
         tx.run(
-            "CREATE (:Exhibit {id: $id, title:$title, category: $cat, era:$era})",
+            "CREATE (:Exhibit {id: $id, title: $title, category: $cat, era: $era})",
             id=item.id,
             title=item.title,
             cat=item.category,
@@ -149,7 +149,7 @@ def create_exhibit(item: ExhibitCreate):
         if item.related_to and item.relationship_type in valid_rels:
             tx.run(
                 f"""
-                MATCH (a:Exhibit {{id: $src}}), (b:Exhibit {{id:$dst}})
+                MATCH (a:Exhibit {{id: $src}}), (b:Exhibit {{id: $dst}})
                 CREATE (a)-[:{item.relationship_type}]->(b)
                 """,
                 src=item.id,
@@ -169,3 +169,42 @@ def add_memory(exhibit_id: str, memory: MemoryCreate):
         "text": memory.text,
         "date": str(date.today()),
     }
+    res = exhibits_col.update_one(
+        {"_id": exhibit_id},
+        {
+            "$push": {
+                "memories": new_memory,
+                "versions": {"edited_at": str(date.today()), "change": f"Added memory by {memory.user}"},
+            }
+        },
+    )
+    if res.matched_count == 0:
+        raise HTTPException(status_code=404, detail="Exhibit not found")
+    return {"status": "memory added", "memory": new_memory}
+
+
+@app.get("/graph")
+def get_graph():
+    nodes = []
+    edges = []
+    with neo_driver.session() as session:
+        for record in session.run("MATCH (n:Exhibit) RETURN n.id AS id, n.title AS label, n.category AS category, n.era AS era"):
+            nodes.append(
+                {
+                    "id": record["id"],
+                    "label": record["label"],
+                    "group": record["category"],
+                    "era": record["era"],
+                }
+            )
+        for idx, record in enumerate(session.run("MATCH (a:Exhibit)-[r]->(b:Exhibit) RETURN a.id AS source, b.id AS target, type(r) AS label")):
+            edges.append(
+                {
+                    "id": f"e{idx}",
+                    "from": record["source"],
+                    "to": record["target"],
+                    "label": record["label"],
+                    "arrows": "to",
+                }
+            )
+    return {"nodes": nodes, "edges": edges}
