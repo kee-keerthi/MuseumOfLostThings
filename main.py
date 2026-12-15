@@ -1,4 +1,4 @@
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Header
 from fastapi.responses import FileResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
@@ -11,6 +11,9 @@ MONGO_URI = "mongodb+srv://keerthimahanagaraj_db_user:cscSixZ3Rcsqfmpk@museumofl
 NEO4J_URI = "neo4j+ssc://833ea48f.databases.neo4j.io"
 NEO4J_USER = "833ea48f"
 NEO4J_PASSWORD = "HNb6X5oTI_Bs-BrgxnF6Bn5RQLv_v6rSYbihgfjafeA"
+
+# Admin passcode so only you (the curator/admin) or the original uploader can delete an exhibit
+ADMIN_PASSCODE = "museum2026"
 
 app = FastAPI(title="The Museum of Lost Things API")
 
@@ -36,6 +39,9 @@ class ExhibitCreate(BaseModel):
     era: str
     year: int
     description: str
+    created_by: Optional[str] = "Curator"
+    price: Optional[str] = None
+    where_to_buy: Optional[str] = None
     image_url: Optional[str] = None
     specs: Dict[str, Any] = {}
     related_to: Optional[str] = None
@@ -129,6 +135,9 @@ def create_exhibit(item: ExhibitCreate):
         raise HTTPException(status_code=400, detail="Exhibit ID already exists")
 
     clean_image_url = item.image_url.strip() if item.image_url and item.image_url.strip() else None
+    clean_price = item.price.strip() if item.price and item.price.strip() else None
+    clean_where = item.where_to_buy.strip() if item.where_to_buy and item.where_to_buy.strip() else None
+    clean_owner = item.created_by.strip() if item.created_by and item.created_by.strip() else "Curator"
 
     mongo_doc = {
         "_id": item.id,
@@ -136,19 +145,22 @@ def create_exhibit(item: ExhibitCreate):
         "category": item.category,
         "era": item.era,
         "year": item.year,
+        "created_by": clean_owner,
+        "price": clean_price,
+        "where_to_buy": clean_where,
         "image_url": clean_image_url,
         "contributed_photos": [],
         "description_notes": [],
         "specs": item.specs,
         "description": item.description,
         "memories": [],
-        "versions": [{"edited_at": str(date.today()), "change": "Created exhibit"}],
+        "versions": [{"edited_at": str(date.today()), "change": f"Created exhibit by {clean_owner}"}],
     }
     exhibits_col.insert_one(mongo_doc)
 
     def create_node_and_rel(tx):
         tx.run(
-            "CREATE (:Exhibit {id: $id, title:$title, category: $cat, era:$era})",
+            "CREATE (:Exhibit {id: $id, title: $title, category: $cat, era: $era})",
             id=item.id,
             title=item.title,
             cat=item.category,
@@ -158,7 +170,7 @@ def create_exhibit(item: ExhibitCreate):
         if item.related_to and item.relationship_type in valid_rels:
             tx.run(
                 f"""
-                MATCH (a:Exhibit {{id: $src}}), (b:Exhibit {{id:$dst}})
+                MATCH (a:Exhibit {{id: $src}}), (b:Exhibit {{id: $dst}})
                 CREATE (a)-[:{item.relationship_type}]->(b)
                 """,
                 src=item.id,
@@ -250,10 +262,27 @@ def contribute_to_exhibit(exhibit_id: str, contrib: ContributionCreate):
 
 
 @app.delete("/exhibits/{exhibit_id}")
-def delete_exhibit(exhibit_id: str):
-    res = exhibits_col.delete_one({"_id": exhibit_id})
-    if res.deleted_count == 0:
+def delete_exhibit(
+    exhibit_id: str,
+    x_actor: Optional[str] = Header(default=None),
+    x_admin_code: Optional[str] = Header(default=None),
+):
+    doc = exhibits_col.find_one({"_id": exhibit_id})
+    if not doc:
         raise HTTPException(status_code=404, detail="Exhibit not found")
+
+    owner = (doc.get("created_by") or "Curator").strip().lower()
+    actor = (x_actor or "").strip().lower()
+    is_admin = (x_admin_code or "").strip() == ADMIN_PASSCODE
+    is_owner = bool(actor) and actor == owner
+
+    if not (is_admin or is_owner):
+        raise HTTPException(
+            status_code=403,
+            detail="Only the original uploader or the museum admin can delete this artifact.",
+        )
+
+    exhibits_col.delete_one({"_id": exhibit_id})
 
     def delete_node(tx):
         tx.run(
