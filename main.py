@@ -171,6 +171,21 @@ def create_exhibit(item: ExhibitCreate):
     return {"status": "created", "id": item.id}
 
 
+@app.delete("/exhibits/{exhibit_id}")
+def delete_exhibit(exhibit_id: str):
+    res = exhibits_col.delete_one({"_id": exhibit_id})
+    if res.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Exhibit not found")
+
+    with neo_driver.session() as session:
+        session.run(
+            "MATCH (n:Exhibit {id: $id}) DETACH DELETE n",
+            id=exhibit_id,
+        )
+
+    return {"status": "deleted", "id": exhibit_id}
+
+
 @app.post("/exhibits/{exhibit_id}/memories")
 def add_memory(exhibit_id: str, memory: MemoryCreate):
     new_memory = {
