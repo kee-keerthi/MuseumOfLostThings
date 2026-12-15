@@ -125,4 +125,95 @@ def create_exhibit(item: ExhibitCreate):
     if exhibits_col.find_one({"_id": item.id}):
         raise HTTPException(status_code=400, detail="Exhibit ID already exists")
 
-    clean_image_url = item.image_url.strip() if item.image_url
+    clean_image_url = item.image_url.strip() if item.image_url and item.image_url.strip() else None
+    clean_price = item.price.strip() if item.price and item.price.strip() else None
+    clean_where_to_buy = item.where_to_buy.strip() if item.where_to_buy and item.where_to_buy.strip() else None
+
+    mongo_doc = {
+        "_id": item.id,
+        "title": item.title,
+        "category": item.category,
+        "era": item.era,
+        "year": item.year,
+        "image_url": clean_image_url,
+        "specs": item.specs,
+        "description": item.description,
+        "is_for_sale": bool(item.is_for_sale),
+        "price": clean_price,
+        "where_to_buy": clean_where_to_buy,
+        "memories": [],
+        "versions": [{"edited_at": str(date.today()), "change": "Created exhibit"}],
+    }
+    exhibits_col.insert_one(mongo_doc)
+
+    def create_node_and_rel(tx):
+        tx.run(
+            "CREATE (:Exhibit {id: $id, title: $title, category: $cat, era: $era})",
+            id=item.id,
+            title=item.title,
+            cat=item.category,
+            era=item.era,
+        )
+        valid_rels = {"INSPIRED_BY", "SAME_ERA", "REPLACED_BY"}
+        if item.related_to and item.relationship_type in valid_rels:
+            tx.run(
+                f"""
+                MATCH (a:Exhibit {{id: $src}}), (b:Exhibit {{id: $dst}})
+                CREATE (a)-[:{item.relationship_type}]->(b)
+                """,
+                src=item.id,
+                dst=item.related_to,
+            )
+
+    with neo_driver.session() as session:
+        session.execute_write(create_node_and_rel)
+
+    return {"status": "created", "id": item.id}
+
+
+@app.post("/exhibits/{exhibit_id}/memories")
+def add_memory(exhibit_id: str, memory: MemoryCreate):
+    new_memory = {
+        "user": memory.user,
+        "text": memory.text,
+        "date": str(date.today()),
+    }
+    res = exhibits_col.update_one(
+        {"_id": exhibit_id},
+        {
+            "$push": {
+                "memories": new_memory,
+                "versions": {"edited_at": str(date.today()), "change": f"Added memory by {memory.user}"},
+            }
+        },
+    )
+    if res.matched_count == 0:
+        raise HTTPException(status_code=404, detail="Exhibit not found")
+    return {"status": "memory added", "memory": new_memory}
+
+
+@app.get("/graph")
+def get_graph():
+    nodes = []
+    edges = []
+    with neo_driver.session() as session:
+        for record in session.run("MATCH (n:Exhibit) RETURN n.id AS id, n.title AS label, n.category AS category, n.era AS era"):
+            nodes.append(
+                {
+                    "id": record["id"],
+                    "label": record["label"],
+                    "group": record["category"],
+                    "era": record["era"],
+                }
+            )
+        for idx, record in enumerate(session.run("MATCH (a:Exhibit)-[r]->(b:Exhibit) RETURN a.id AS source, b.id AS target, type(r) AS label")):
+            edges.append(
+                {
+                    "id": f"e{idx}",
+                    "from": record["source"],
+                    "to": record["target"],
+                    "label": record["label"],
+                    "arrows": "to",
+                }
+            )
+    return {"nodes": nodes, "edges": edges}
