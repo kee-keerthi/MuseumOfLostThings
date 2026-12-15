@@ -329,6 +329,23 @@
       box-shadow: 0 0 0 3px var(--amber-soft);
     }
 
+    .checkbox-row {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      font-size: 0.84rem;
+      color: var(--text-ink);
+      font-weight: 500;
+      padding: 0.2rem 0.1rem;
+    }
+
+    .checkbox-row input[type="checkbox"] {
+      width: 16px;
+      height: 16px;
+      accent-color: var(--amber);
+      cursor: pointer;
+    }
+
     .exhibits-grid {
       display: grid;
       grid-template-columns: repeat(auto-fill, minmax(245px, 1fr));
@@ -404,6 +421,13 @@
       color: var(--text-muted);
     }
 
+    .card-price {
+      margin-top: 0.55rem;
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: var(--sage-text);
+    }
+
     .badge {
       background: #fff0d4;
       color: var(--amber-deep);
@@ -412,6 +436,12 @@
       font-size: 0.72rem;
       font-weight: 600;
       border: 1px solid rgba(200, 132, 40, 0.3);
+    }
+
+    .badge-sale {
+      background: var(--sage-soft);
+      color: var(--sage-text);
+      border-color: var(--sage-border);
     }
 
     .detail-box {
@@ -457,9 +487,27 @@
     .detail-desc {
       color: var(--text-muted);
       font-size: 0.93rem;
+      margin-bottom: 0.95rem;
+    }
+
+    .market-box {
+      background: #fff9ee;
+      border: 1px solid var(--border-soft);
+      border-radius: 12px;
+      padding: 0.85rem 1rem;
       margin-bottom: 1.1rem;
-      padding-bottom: 1rem;
-      border-bottom: 1px solid var(--bg-warm);
+      padding-bottom: 0.85rem;
+      font-size: 0.86rem;
+      color: var(--text-ink);
+    }
+
+    .market-line {
+      margin-top: 0.25rem;
+      color: var(--text-muted);
+    }
+
+    .market-line strong {
+      color: var(--text-ink);
     }
 
     .sub-heading {
@@ -656,6 +704,14 @@
             <input type="text" id="new-era" placeholder="Era (e.g., 1990s)" required />
           </div>
           <input type="text" id="new-image-url" placeholder="Photo URL (optional, e.g., https://.../photo.jpg)" />
+          <div class="form-row-2">
+            <input type="text" id="new-price" placeholder="Price (optional, e.g., ₹1,500)" />
+            <input type="text" id="new-where-to-buy" placeholder="Shop / Where to buy (optional)" />
+          </div>
+          <label class="checkbox-row">
+            <input type="checkbox" id="new-for-sale" />
+            <span>Listed / Available to buy</span>
+          </label>
           <textarea id="new-desc" rows="2" placeholder="Curator description of the object..." required></textarea>
           <div class="form-row-2">
             <input type="text" id="new-connect-id" placeholder="Link to ID (e.g., ex101)" />
@@ -843,7 +899,8 @@
           (ex.title && ex.title.toLowerCase().includes(q)) ||
           (ex.description && ex.description.toLowerCase().includes(q)) ||
           (ex.category && ex.category.toLowerCase().includes(q)) ||
-          (ex.era && ex.era.toLowerCase().includes(q));
+          (ex.era && ex.era.toLowerCase().includes(q)) ||
+          (ex.where_to_buy && ex.where_to_buy.toLowerCase().includes(q));
         const matchCat = !cat || ex.category === cat;
         const matchEra = !era || ex.era === era;
         return matchQ && matchCat && matchEra;
@@ -862,6 +919,10 @@
         const isActive = id === selectedExhibitId ? "active" : "";
         const imgSrc = escapeAttr(getExhibitImage(ex));
         const artSrc = escapeAttr(objectArtSvg(ex));
+        const saleBadge = ex.is_for_sale ? `<span class="badge badge-sale">For Sale</span>` : "";
+        const priceLine = ex.price
+          ? `<div class="card-price">Price: ${escapeXml(ex.price)}</div>`
+          : "";
 
         return `
           <div class="exhibit-card ${isActive}" onclick="selectExhibit('${escapeAttr(id)}')">
@@ -871,9 +932,13 @@
                 <div class="exhibit-id">${escapeXml(id)} • ${escapeXml(ex.year || "")}</div>
                 <div class="exhibit-title">${escapeXml(ex.title)}</div>
               </div>
-              <div class="exhibit-meta">
-                <span class="badge">${escapeXml(ex.category)}</span>
-                <span>${escapeXml(ex.era)}</span>
+              <div>
+                <div class="exhibit-meta">
+                  <span class="badge">${escapeXml(ex.category)}</span>
+                  <span>${escapeXml(ex.era)}</span>
+                  ${saleBadge}
+                </div>
+                ${priceLine}
               </div>
             </div>
           </div>
@@ -908,6 +973,18 @@
         const imgSrc = escapeAttr(getExhibitImage(ex));
         const artSrc = escapeAttr(objectArtSvg(ex));
 
+        const hasMarketInfo = Boolean(ex.is_for_sale || ex.price || ex.where_to_buy);
+        const marketHtml = hasMarketInfo
+          ? `
+            <div class="market-box">
+              <div class="sub-heading" style="margin-bottom:0.25rem;">Collector &amp; Shop Availability</div>
+              <div class="market-line"><strong>Status:</strong> ${ex.is_for_sale ? "Available for Sale" : "Archive / Reference Only"}</div>
+              ${ex.price ? `<div class="market-line"><strong>Price:</strong> ${escapeXml(ex.price)}</div>` : ""}
+              ${ex.where_to_buy ? `<div class="market-line"><strong>Where to Buy / Shop:</strong> ${escapeXml(ex.where_to_buy)}</div>` : ""}
+            </div>
+          `
+          : "";
+
         const connHtml = connections.length
           ? connections.map(c => {
               const label = `${c.rel || c.relationship || "LINKED"} → ${c.target_title || c.target_id}`;
@@ -939,6 +1016,7 @@
             <span class="badge">${escapeXml(ex.category)}</span>
           </div>
           <p class="detail-desc">${escapeXml(ex.description)}</p>
+          ${marketHtml}
 
           <div class="sub-heading">Neo4j Lineage &amp; Connections</div>
           <div class="connections-list">${connHtml}</div>
@@ -1072,6 +1150,9 @@
       const idVal = document.getElementById("new-id").value.trim();
       const relTarget = document.getElementById("new-connect-id").value.trim();
       const imgUrl = document.getElementById("new-image-url").value.trim();
+      const priceVal = document.getElementById("new-price").value.trim();
+      const whereToBuyVal = document.getElementById("new-where-to-buy").value.trim();
+      const isForSaleVal = document.getElementById("new-for-sale").checked;
 
       const payload = {
         id: idVal,
@@ -1081,6 +1162,9 @@
         year: parseInt(document.getElementById("new-year").value, 10),
         description: document.getElementById("new-desc").value.trim(),
         image_url: imgUrl || null,
+        is_for_sale: isForSaleVal,
+        price: priceVal || null,
+        where_to_buy: whereToBuyVal || null,
         related_to: relTarget || null,
         relationship_type: relTarget ? document.getElementById("new-rel-type").value : null
       };
