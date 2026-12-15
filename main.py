@@ -40,6 +40,9 @@ class ExhibitCreate(BaseModel):
     specs: Dict[str, Any] = {}
     related_to: Optional[str] = None
     relationship_type: Optional[str] = None  # INSPIRED_BY, SAME_ERA, REPLACED_BY
+    is_for_sale: Optional[bool] = False
+    price: Optional[str] = None
+    where_to_buy: Optional[str] = None
 
 
 class MemoryCreate(BaseModel):
@@ -122,6 +125,8 @@ def create_exhibit(item: ExhibitCreate):
         raise HTTPException(status_code=400, detail="Exhibit ID already exists")
 
     clean_image_url = item.image_url.strip() if item.image_url and item.image_url.strip() else None
+    clean_price = item.price.strip() if item.price and item.price.strip() else None
+    clean_where_to_buy = item.where_to_buy.strip() if item.where_to_buy and item.where_to_buy.strip() else None
 
     mongo_doc = {
         "_id": item.id,
@@ -132,6 +137,9 @@ def create_exhibit(item: ExhibitCreate):
         "image_url": clean_image_url,
         "specs": item.specs,
         "description": item.description,
+        "is_for_sale": bool(item.is_for_sale),
+        "price": clean_price,
+        "where_to_buy": clean_where_to_buy,
         "memories": [],
         "versions": [{"edited_at": str(date.today()), "change": "Created exhibit"}],
     }
